@@ -1,8 +1,10 @@
 package me.wesley1808.playerwarps.config;
 
-import com.google.common.collect.Sets;
-import net.minecraft.resources.Identifier;
+import it.unimi.dsi.fastutil.objects.ObjectOpenHashSet;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.level.Level;
 
+import java.util.List;
 import java.util.Set;
 
 public class Config {
@@ -13,11 +15,9 @@ public class Config {
     public int warpMoveCooldownSeconds = 86400;
     public boolean useStrictTeleportCheck = false;
 
-    public Set<Identifier> pwarpAllowedWorlds = Sets.newHashSet(
-            Identifier.withDefaultNamespace("overworld"),
-            Identifier.withDefaultNamespace("the_nether"),
-            Identifier.withDefaultNamespace("the_end")
-    );
+    public Set<ResourceKey<Level>> pwarpAllowedWorlds = new ObjectOpenHashSet<>(List.of(
+            Level.OVERWORLD, Level.NETHER, Level.END
+    ));
 
     public Messages messages = new Messages();
 
@@ -26,9 +26,6 @@ public class Config {
     }
 
     public static class Messages {
-        public String tpSecondsLeft = "<yellow>Teleporting in ${seconds} seconds...";
-        public String tpCancelled = "<red>[✖] Teleportation was cancelled.";
-
         public String warpCreated = "<dark_aqua>Warp <green>${name}</green> has been created.";
         public String warpDeleted = "<dark_aqua>Warp <green>${name}</green> has been deleted.";
         public String warpMoved = "<dark_aqua>Warp <green>${name}</green> has been moved to your current position.";

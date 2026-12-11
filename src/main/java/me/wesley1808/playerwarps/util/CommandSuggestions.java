@@ -4,16 +4,16 @@ import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.suggestion.SuggestionProvider;
 import com.mojang.brigadier.suggestion.Suggestions;
 import com.mojang.brigadier.suggestion.SuggestionsBuilder;
-import me.lucko.fabric.api.permissions.v0.Permissions;
 import me.wesley1808.playerwarps.command.PlayerWarpCommand;
 import me.wesley1808.playerwarps.data.PlayerWarp;
 import me.wesley1808.playerwarps.data.PlayerWarpManager;
 import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.suggestions.SuggestionProviders;
+import net.minecraft.server.level.ServerPlayer;
 
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Locale;
-import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 
 import static java.util.Collections.singletonList;
@@ -21,19 +21,24 @@ import static java.util.Collections.singletonList;
 public final class CommandSuggestions {
 
     public static SuggestionProvider<CommandSourceStack> enabledPlayerWarps() {
-        return (ctx, builder) -> suggest(builder, Util.map(PlayerWarpManager.getWarps(warp -> !warp.isDisabled()), PlayerWarp::getName));
+        return SuggestionProviders.serverOnly(
+                (server, ctx, builder) -> suggest(builder, Util.map(PlayerWarpManager.getWarps(warp -> !warp.isDisabled()), PlayerWarp::getName))
+        );
     }
 
     public static SuggestionProvider<CommandSourceStack> playerWarpsOwned() {
-        return (ctx, builder) -> {
-            UUID uuid = ctx.getSource().getPlayerOrException().getUUID();
-            boolean isAdmin = Permissions.check(ctx.getSource(), Permission.ADMIN);
-            return suggest(builder, Util.map(PlayerWarpManager.getWarps(warp -> isAdmin || warp.getOwner().equals(uuid)), PlayerWarp::getName));
-        };
+        return SuggestionProviders.serverOnly((server, ctx, builder) -> {
+            if (!(ctx.getSource().entity() instanceof ServerPlayer player)) {
+                return Suggestions.empty();
+            }
+
+            boolean isAdmin = PwarpPerms.check(player, PwarpPerms.ADMIN, false);
+            return suggest(builder, Util.map(PlayerWarpManager.getWarps(warp -> isAdmin || warp.getOwner().equals(player.getUUID())), PlayerWarp::getName));
+        });
     }
 
     public static SuggestionProvider<CommandSourceStack> playerWarpDescription() {
-        return (ctx, builder) -> {
+        return SuggestionProviders.serverOnly((server, ctx, builder) -> {
             try {
                 String warpName = StringArgumentType.getString(ctx, PlayerWarpCommand.WARP_NAME_KEY);
                 PlayerWarp warp = PlayerWarpManager.getWarpByName(warpName);
@@ -41,10 +46,10 @@ public final class CommandSuggestions {
             } catch (IllegalArgumentException ignored) {
                 return Suggestions.empty();
             }
-        };
+        });
     }
 
-    public static CompletableFuture<Suggestions> suggest(SuggestionsBuilder builder, Collection<String> list) {
+    private static CompletableFuture<Suggestions> suggest(SuggestionsBuilder builder, Collection<String> list) {
         if (list.isEmpty()) {
             return Suggestions.empty();
         }

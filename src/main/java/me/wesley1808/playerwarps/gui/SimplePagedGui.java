@@ -1,7 +1,7 @@
 package me.wesley1808.playerwarps.gui;
 
+import eu.pb4.sgui.api.elements.GuiElement;
 import eu.pb4.sgui.api.elements.GuiElementBuilder;
-import eu.pb4.sgui.api.elements.GuiElementInterface;
 import eu.pb4.sgui.api.gui.SimpleGui;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import net.minecraft.ChatFormatting;
@@ -15,7 +15,7 @@ import net.minecraft.world.item.Items;
 import java.util.List;
 
 public class SimplePagedGui extends SimpleGui {
-    private final List<GuiElementInterface> elements = new ObjectArrayList<>();
+    private final List<GuiElement> elements = new ObjectArrayList<>();
     private final String title;
     private int maxPages;
     private int page;
@@ -27,7 +27,7 @@ public class SimplePagedGui extends SimpleGui {
         this.updateInventory();
     }
 
-    public void setElements(List<GuiElementInterface> elements) {
+    public void setElements(List<GuiElement> elements) {
         this.elements.clear();
         this.elements.addAll(elements);
 
@@ -43,7 +43,7 @@ public class SimplePagedGui extends SimpleGui {
                 case 0 -> {
                     GuiElementBuilder builder = new GuiElementBuilder(Items.BARRIER);
                     builder.setName(Component.literal("關閉").withStyle(ChatFormatting.DARK_RED));
-                    builder.setCallback((i, type, clickType) -> {
+                    builder.setCallback(() -> {
                         GuiHelper.playSound(this.player, SoundEvents.UI_BUTTON_CLICK);
                         this.close();
                     });
@@ -53,34 +53,34 @@ public class SimplePagedGui extends SimpleGui {
                     if (this.page > 0) {
                         GuiElementBuilder builder = new GuiElementBuilder(Items.ARROW);
                         builder.setName(Component.literal("上一頁"));
-                        builder.setCallback((i, type, clickType) -> {
+                        builder.setCallback(() -> {
                             GuiHelper.playSound(this.player, SoundEvents.UI_BUTTON_CLICK);
                             this.page--;
                             this.updateInventory();
                         });
                         this.setSlot(index, builder.build());
                     } else {
-                        this.setSlot(index, GuiHelper.EMPTY_FILLER);
+                        this.setSlot(index, GuiHelper.FILLER);
                     }
                 }
                 case 51 -> {
                     if (this.page < this.maxPages) {
                         GuiElementBuilder builder = new GuiElementBuilder(Items.ARROW);
                         builder.setName(Component.literal("下一頁"));
-                        builder.setCallback((i, type, clickType) -> {
+                        builder.setCallback(() -> {
                             GuiHelper.playSound(this.player, SoundEvents.UI_BUTTON_CLICK);
                             this.page++;
                             this.updateInventory();
                         });
                         this.setSlot(index, builder.build());
                     } else {
-                        this.setSlot(index, GuiHelper.EMPTY_FILLER);
+                        this.setSlot(index, GuiHelper.FILLER);
                     }
                 }
                 default -> {
                     int mod = index % 9;
                     if (mod == 0 || mod == 8 || index < 9 || index > 44) {
-                        this.setSlot(index, GuiHelper.EMPTY_FILLER);
+                        this.setSlot(index, GuiHelper.FILLER);
                     } else {
                         int row = index / 9 - 1;
                         int id = mod + row * 7 - 1 + this.page * 28;

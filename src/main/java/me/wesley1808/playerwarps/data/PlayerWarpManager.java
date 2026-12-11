@@ -6,20 +6,20 @@ import it.unimi.dsi.fastutil.objects.Object2ObjectMap;
 import it.unimi.dsi.fastutil.objects.Object2ObjectMaps;
 import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
-import me.lucko.fabric.api.permissions.v0.Permissions;
 import me.wesley1808.playerwarps.PlayerWarps;
 import me.wesley1808.playerwarps.config.Config;
 import me.wesley1808.playerwarps.config.ConfigManager;
 import me.wesley1808.playerwarps.config.Json;
-import me.wesley1808.playerwarps.util.Permission;
+import me.wesley1808.playerwarps.util.PwarpPerms;
 import me.wesley1808.playerwarps.util.Util;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.core.BlockPos;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.BlockTags;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.*;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
@@ -54,7 +54,7 @@ public final class PlayerWarpManager {
 
     public static PlayerWarp getOwnedWarpOrException(CommandSourceStack source, ServerPlayer player, String warpName) throws CommandSyntaxException {
         PlayerWarp warp = getWarpOrException(warpName);
-        if (!warp.getOwner().equals(player.getUUID()) && !Permissions.check(source, Permission.ADMIN)) {
+        if (!warp.getOwner().equals(player.getUUID()) && !PwarpPerms.check(source, PwarpPerms.ADMIN, false)) {
             throw Util.buildCommandException(Config.instance().messages.notOwner);
         }
 
@@ -70,11 +70,11 @@ public final class PlayerWarpManager {
         return warp;
     }
 
-    public static boolean add(UUID owner, String name, Identifier dim, BlockPos blockPos) {
+    public static boolean add(UUID owner, String name, ResourceKey<Level> dim, BlockPos blockPos) {
         return add(owner, name, dim, blockPos, 0.0f, 0.0f);
     }
 
-    public static boolean add(UUID owner, String name, Identifier dim, BlockPos blockPos, float yaw, float pitch) {
+    public static boolean add(UUID owner, String name, ResourceKey<Level> dim, BlockPos blockPos, float yaw, float pitch) {
         return playerWarps.putIfAbsent(name, new PlayerWarp(owner, name, dim, blockPos, yaw, pitch)) == null;
     }
 

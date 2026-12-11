@@ -1,16 +1,15 @@
 package me.wesley1808.playerwarps.data;
 
-import com.google.gson.annotations.Expose;
-import com.mojang.authlib.GameProfile;
 import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
 import me.wesley1808.playerwarps.config.Config;
 import me.wesley1808.playerwarps.util.Util;
 import net.minecraft.core.BlockPos;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.players.NameAndId;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -18,31 +17,25 @@ import java.util.UUID;
 
 public class PlayerWarp extends Location implements Comparable<PlayerWarp> {
     private static final int VISIT_EXPIRE_TICKS = 20 * 60 * 60 * 2; // 2 hours
-    private Object2IntOpenHashMap<UUID> visitTracker;
-    @Expose
+    private transient Object2IntOpenHashMap<UUID> visitTracker;
+    private String displayName;
     @NotNull
     private final UUID owner;
-    @Expose
     @NotNull
     private final String name;
-    @Expose
     @Nullable
     private String description;
-    @Expose
     @Nullable
     private Item icon;
-    @Expose
     private int visits;
-    @Expose
     private boolean disabled;
-    @Expose
     private long lastMoved;
 
-    public PlayerWarp(@NotNull UUID owner, @NotNull String name, Identifier dim, BlockPos blockPos) {
+    public PlayerWarp(@NotNull UUID owner, @NotNull String name, ResourceKey<Level> dim, BlockPos blockPos) {
         this(owner, name, dim, blockPos, 0.0f, 0.0f);
     }
 
-    public PlayerWarp(@NotNull UUID owner, @NotNull String name, Identifier dim, BlockPos blockPos, float yaw, float pitch) {
+    public PlayerWarp(@NotNull UUID owner, @NotNull String name, ResourceKey<Level> dim, BlockPos blockPos, float yaw, float pitch) {
         super(dim, blockPos, yaw, pitch);
         this.owner = owner;
         this.name = name;
@@ -79,11 +72,11 @@ public class PlayerWarp extends Location implements Comparable<PlayerWarp> {
         }
     }
 
-    public void moveTo(Identifier dim, BlockPos pos) {
+    public void moveTo(ResourceKey<Level> dim, BlockPos pos) {
         this.moveTo(dim, pos, this.yaw, this.pitch);
     }
 
-    public void moveTo(Identifier dim, BlockPos pos, float yaw, float pitch) {
+    public void moveTo(ResourceKey<Level> dim, BlockPos pos, float yaw, float pitch) {
         this.dimension = dim;
         this.blockPos = pos;
         this.yaw = yaw;
@@ -113,6 +106,14 @@ public class PlayerWarp extends Location implements Comparable<PlayerWarp> {
     @NotNull
     public String getName() {
         return this.name;
+    }
+
+    @NotNull
+    public String getDisplayName() {
+        if (this.displayName == null) {
+            this.displayName = Util.toTitleCase(this.name);
+        }
+        return this.displayName;
     }
 
     @Nullable

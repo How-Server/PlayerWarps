@@ -1,78 +1,40 @@
 package me.wesley1808.playerwarps.data;
 
-import com.google.gson.annotations.Expose;
-import me.wesley1808.playerwarps.config.Config;
-import me.wesley1808.playerwarps.util.Formatter;
-import me.wesley1808.playerwarps.util.RegistryUtil;
-import me.wesley1808.playerwarps.util.Scheduler;
-import me.wesley1808.playerwarps.util.Util;
+import me.wesley1808.teleportapi.api.TeleportBuilder;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.level.ChunkPos;
-import org.jetbrains.annotations.Nullable;
-
-import java.util.Set;
-import java.util.function.Predicate;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
 
 public class Location {
-    @Expose
-    public Identifier dimension;
-    @Expose
+    public ResourceKey<Level> dimension;
     public BlockPos blockPos;
-    @Expose
     public float yaw;
-    @Expose
     public float pitch;
 
-    public Location (Identifier dim, BlockPos blockPos) {
+    public Location(ResourceKey<Level> dim, BlockPos blockPos) {
         this(dim, blockPos, 0.0f, 0.0f);
     }
 
-    public Location(Identifier dim, BlockPos blockPos, float yaw, float pitch) {
+    public Location(ResourceKey<Level> dim, BlockPos blockPos, float yaw, float pitch) {
         this.dimension = dim;
         this.blockPos = blockPos;
         this.yaw = yaw;
         this.pitch = pitch;
     }
 
-    public void teleport(ServerPlayer player, boolean movementCheck, @Nullable Location.TeleportPredicate predicate) {
-        ServerLevel level = player.level().getServer().getLevel(ResourceKey.create(Registries.DIMENSION, this.dimension));
+    public void teleport(TeleportBuilder builder) {
+        ServerLevel level = builder.player.level().getServer().getLevel(this.dimension);
         if (level == null) {
-            player.sendSystemMessage(Component.literal(String.format("Invalid dimension! %s", this.dimension)).withStyle(ChatFormatting.RED));
+            builder.player.sendSystemMessage(Component.literal(String.format("Invalid dimension! %s", this.dimension)).withStyle(ChatFormatting.RED));
             return;
         }
 
-        if (movementCheck) {
-            level.getChunkSource().addTicketWithRadius(RegistryUtil.PRE_TELEPORT, new ChunkPos(this.blockPos), 1);
-
-            Scheduler.scheduleTeleport(player, () -> {
-                if (Util.isOnline(player)) {
-                    this.teleport(player, level, predicate);
-                }
-            }, () -> {
-                player.displayClientMessage(Formatter.parse(Config.instance().messages.tpCancelled), false);
-            });
-        } else {
-            this.teleport(player, level, predicate);
-        }
-    }
-
-    private void teleport(ServerPlayer player, ServerLevel world, @Nullable Location.TeleportPredicate predicate) {
-        if (predicate != null && predicate.test.test(world)) {
-            predicate.onError.run();
-            return;
-        }
-
-        player.teleportTo(world, this.blockPos.getX() + 0.5D, this.blockPos.getY(), this.blockPos.getZ() + 0.5D, Set.of(), this.yaw, this.pitch, true);
-        player.connection.resetPosition();
-    }
-
-    public record TeleportPredicate(Predicate<ServerLevel> test, Runnable onError) {
+        builder.to(level, Vec3.atBottomCenterOf(this.blockPos));
+        builder.rotation(this.yaw, this.pitch);
+        builder.execute();
     }
 }

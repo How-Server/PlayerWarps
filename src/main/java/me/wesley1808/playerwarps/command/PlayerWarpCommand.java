@@ -3,38 +3,40 @@ package me.wesley1808.playerwarps.command;
 import com.mojang.brigadier.Command;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import eu.pb4.sgui.api.elements.GuiElement;
 import eu.pb4.sgui.api.elements.GuiElementBuilder;
-import eu.pb4.sgui.api.elements.GuiElementInterface;
 import eu.pb4.sgui.api.gui.SimpleGui;
-import it.unimi.dsi.fastutil.Pair;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import me.drex.itsours.claim.AbstractClaim;
 import me.drex.itsours.claim.list.ClaimList;
-import me.lucko.fabric.api.permissions.v0.Options;
-import me.lucko.fabric.api.permissions.v0.Permissions;
 import me.wesley1808.playerwarps.config.Config;
 import me.wesley1808.playerwarps.config.ConfigManager;
-import me.wesley1808.playerwarps.data.Location;
 import me.wesley1808.playerwarps.data.PlayerWarp;
 import me.wesley1808.playerwarps.data.PlayerWarpManager;
 import me.wesley1808.playerwarps.gui.GuiHelper;
 import me.wesley1808.playerwarps.gui.SimplePagedGui;
-import me.wesley1808.playerwarps.util.*;
+import me.wesley1808.playerwarps.util.CommandSuggestions;
+import me.wesley1808.playerwarps.util.Formatter;
+import me.wesley1808.playerwarps.util.PwarpPerms;
+import me.wesley1808.playerwarps.util.Util;
+import me.wesley1808.teleportapi.api.TeleportManager;
 import net.minecraft.ChatFormatting;
-import net.minecraft.commands.CommandBuildContext;
+import net.minecraft.commands.CommandPermissionLevels;
 import net.minecraft.commands.CommandSourceStack;
-import net.minecraft.commands.Commands;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.Identifier;
+import net.minecraft.network.chat.TextColor;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.permissions.PermissionLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import org.apache.commons.lang3.text.WordUtils;
 import org.jetbrains.annotations.Nullable;
@@ -43,21 +45,21 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 
-import static com.mojang.brigadier.arguments.StringArgumentType.*;
 import static net.minecraft.commands.Commands.argument;
 import static net.minecraft.commands.Commands.literal;
 import static net.minecraft.commands.arguments.ResourceArgument.getResource;
 import static net.minecraft.commands.arguments.ResourceArgument.resource;
+import static net.minecraft.commands.arguments.StringArgument.*;
 
 public final class PlayerWarpCommand {
     public static final String WARP_NAME_KEY = "name";
 
-    public static void register(CommandDispatcher<CommandSourceStack> dispatcher, CommandBuildContext buildContext) {
+    public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
         var builder = literal("pwarp");
         builder.executes(ctx -> openWarpGui(ctx.getSource().getPlayerOrException()));
 
         builder.then(literal("reload")
-                .requires(Permissions.require(Permission.RELOAD, 2))
+                .requires(PwarpPerms.require(PwarpPerms.RELOAD, PermissionLevel.GAMEMASTERS))
                 .executes(ctx -> reloadConfig(ctx.getSource()))
         );
 
@@ -108,7 +110,7 @@ public final class PlayerWarpCommand {
                 .then(argument(WARP_NAME_KEY, word())
                         .suggests(CommandSuggestions.playerWarpsOwned())
                         .then(literal("description")
-                                .requires(Permissions.require(Permission.EDIT_DESCRIPTION, 2))
+                                .requires(PwarpPerms.require(PwarpPerms.EDIT_DESCRIPTION, PermissionLevel.GAMEMASTERS))
                                 .executes(ctx -> editWarpDescription(
                                         ctx.getSource(),
                                         getString(ctx, WARP_NAME_KEY),
@@ -124,8 +126,8 @@ public final class PlayerWarpCommand {
                                 )
                         )
                         .then(literal("icon")
-                                .requires(Permissions.require(Permission.EDIT_ICON, 2))
-                                .then(argument("icon", resource(buildContext, Registries.ITEM))
+                                .requires(PwarpPerms.require(PwarpPerms.EDIT_ICON, PermissionLevel.GAMEMASTERS))
+                                .then(argument("icon", resource(Registries.ITEM))
                                         .executes(ctx -> editWarpIcon(
                                                 ctx.getSource(),
                                                 getString(ctx, WARP_NAME_KEY),
@@ -206,8 +208,8 @@ public final class PlayerWarpCommand {
             return 0;
         }
 
-        int maxWarps = Options.get(player, "playerwarps_max", 0, Integer::parseInt);
-        if (warps.size() >= maxWarps && !Commands.LEVEL_GAMEMASTERS.check(player.permissions())) {
+        int maxWarps = PwarpPerms.getIntOption(player, PwarpPerms.CREATE_LIMIT, 0);
+        if (warps.size() >= maxWarps && !CommandPermissionLevels.LEVEL_GAMEMASTERS.check(player.permissions())) {
             if (maxWarps == 0) {
                 player.sendSystemMessage(Formatter.parse(Config.instance().messages.noPermissionToCreate));
             } else {
@@ -222,13 +224,13 @@ public final class PlayerWarpCommand {
             return 0;
         }
 
-        WarpPosition warpPos = getValidPosition(
+        WarpPosition loc = getValidPosition(
                 player,
                 Config.instance().messages.worldCreateNotAllowed,
                 Config.instance().messages.createUnsafe
         );
 
-        if (!PlayerWarpManager.add(player.getUUID(), name, warpPos.dimension, warpPos.blockPos, warpPos.yaw, warpPos.pitch)) {
+        if (!PlayerWarpManager.add(player.getUUID(), name, loc.dimension(), loc.blockPos(), loc.yaw(), loc.pitch())) {
             player.sendSystemMessage(Formatter.parse(Config.instance().messages.nameTaken.replace("${name}", name)));
             return 0;
         }
@@ -256,20 +258,20 @@ public final class PlayerWarpCommand {
             return 0;
         }
 
-        WarpPosition warpPos = getValidPosition(
+        WarpPosition loc = getValidPosition(
                 player,
                 Config.instance().messages.worldMoveNotAllowed,
                 Config.instance().messages.moveUnsafe
         );
 
-        warp.moveTo(warpPos.dimension, warpPos.blockPos, warpPos.yaw, warpPos.pitch);
+        warp.moveTo(loc.dimension(), loc.blockPos(), loc.yaw(), loc.pitch());
 
         source.sendSuccess(() -> Formatter.parse(Config.instance().messages.warpMoved.replace("${name}", warpName)), false);
         return Command.SINGLE_SUCCESS;
     }
 
     private static WarpPosition getValidPosition(ServerPlayer player, String worldBlacklisted, String positionUnsafe) throws CommandSyntaxException {
-        Identifier dimension = player.level().dimension().identifier();
+        ResourceKey<Level> dimension = player.level().dimension();
         if (!Config.instance().pwarpAllowedWorlds.contains(dimension)) {
             throw Util.buildCommandException(worldBlacklisted);
         }
@@ -291,13 +293,23 @@ public final class PlayerWarpCommand {
             return 0;
         }
 
-        if (Scheduler.canSchedule(player.getUUID())) {
-            warp.visit(player);
-            warp.teleport(player, true, new Location.TeleportPredicate(
-                    (level) -> PlayerWarpManager.isUnsafe(level, warp.blockPos),
-                    () -> player.sendSystemMessage(Formatter.parse(Config.instance().messages.unsafeTeleport))
-            ));
+        String reason = Util.mayTeleport(player);
+        if (reason != null) {
+            player.sendSystemMessage(Component.literal(reason).withColor(TextColor.RED));
+            return 0;
         }
+
+        warp.visit(player);
+        warp.teleport(TeleportManager.builder(player)
+                .label(warp.getDisplayName())
+                .preTeleport((level) -> {
+                    if (PlayerWarpManager.isUnsafe(level, warp.blockPos)) {
+                        player.sendSystemMessage(Formatter.parse(Config.instance().messages.unsafeTeleport));
+                        return false;
+                    }
+                    return true;
+                })
+        );
 
         return Command.SINGLE_SUCCESS;
     }
@@ -308,8 +320,8 @@ public final class PlayerWarpCommand {
         return gui.open() ? Command.SINGLE_SUCCESS : 0;
     }
 
-    private static ObjectArrayList<GuiElementInterface> initializeElements(ServerPlayer player, SimpleGui gui) {
-        ObjectArrayList<GuiElementInterface> elements = new ObjectArrayList<>();
+    private static ObjectArrayList<GuiElement> initializeElements(ServerPlayer player, SimpleGui gui) {
+        ObjectArrayList<GuiElement> elements = new ObjectArrayList<>();
         ObjectArrayList<PlayerWarp> warps = new ObjectArrayList<>(PlayerWarpManager.getWarps().values());
         Collections.sort(warps);
 
@@ -322,26 +334,40 @@ public final class PlayerWarpCommand {
 
             GuiElementBuilder builder = new GuiElementBuilder(icon);
             builder.setName(warp.isDisabled()
-                    ? Component.literal("[暫時停用] " + warp.getName()).withStyle(ChatFormatting.RED)
-                    : Component.literal(warp.getName()).withStyle(ChatFormatting.GRAY)
+                    ? Component.literal("[暫時停用] " + warp.getDisplayName()).withStyle(ChatFormatting.RED)
+                    : Component.literal(warp.getDisplayName()).withStyle(ChatFormatting.GRAY)
             );
 
             builder.hideDefaultTooltip();
             builder.setLore(getLore(player.level().getServer(), warp));
 
-            builder.setCallback((index, type, clickType) -> {
+            builder.setCallback((index, type, action, slotGui) -> {
                 if (type.isLeft || type.isRight) {
-                    if (Scheduler.canSchedule(player.getUUID()) && !warp.isDisabled()) {
-                        GuiHelper.playSound(player, SoundEvents.UI_BUTTON_CLICK);
-                        warp.visit(player);
-                        warp.teleport(player, true, new Location.TeleportPredicate(
-                                (level) -> PlayerWarpManager.isUnsafe(level, warp.blockPos),
-                                () -> player.sendSystemMessage(Formatter.parse(Config.instance().messages.unsafeTeleport))
-                        ));
-                        gui.close();
-                    } else {
+                    if (warp.isDisabled()) {
                         GuiHelper.playSound(player, Holder.direct(SoundEvents.VILLAGER_NO));
+                        return;
                     }
+
+                    GuiHelper.playSound(player, SoundEvents.UI_BUTTON_CLICK);
+                    gui.close();
+
+                    String reason = Util.mayTeleport(player);
+                    if (reason != null) {
+                        player.sendSystemMessage(Component.literal(reason).withColor(TextColor.RED));
+                        return;
+                    }
+
+                    warp.visit(player);
+                    warp.teleport(TeleportManager.builder(player)
+                            .label(warp.getDisplayName())
+                            .preTeleport((level) -> {
+                                if (PlayerWarpManager.isUnsafe(level, warp.blockPos)) {
+                                    player.sendSystemMessage(Formatter.parse(Config.instance().messages.unsafeTeleport));
+                                    return false;
+                                }
+                                return true;
+                            })
+                    );
                 }
             });
 
@@ -405,17 +431,6 @@ public final class PlayerWarpCommand {
         return lore;
     }
 
-    private static class WarpPosition {
-        public final Identifier dimension;
-        public final BlockPos blockPos;
-        public final float yaw;
-        public final float pitch;
-
-        public WarpPosition(Identifier dimension, BlockPos blockPos, float yaw, float pitch) {
-            this.dimension = dimension;
-            this.blockPos = blockPos;
-            this.yaw = yaw;
-            this.pitch = pitch;
-        }
+    private record WarpPosition(ResourceKey<Level> dimension, BlockPos blockPos, float yaw, float pitch) {
     }
 }
